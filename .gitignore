@@ -1,0 +1,7 @@
+node_modules/
+output/
+.env
+google-token.json
+*.db
+*.db-shm
+*.db-wal

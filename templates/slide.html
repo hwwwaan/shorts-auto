@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html { width: 1080px; height: 1920px; }
+    body {
+      width: 1080px; height: 1920px; overflow: hidden;
+      background: linear-gradient(160deg, #09090F 0%, #0C0C1E 55%, #110A2A 100%);
+      font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      color: #fff;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      position: relative;
+    }
+    body::before {
+      content: '';
+      position: absolute; top: -250px; right: -250px;
+      width: 700px; height: 700px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(108,99,255,0.18) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: absolute; bottom: -180px; left: -180px;
+      width: 550px; height: 550px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(108,99,255,0.12) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .brand {
+      position: absolute; top: 88px; left: 0; right: 0;
+      text-align: center; font-size: 28px; font-weight: 700;
+      letter-spacing: 5px; color: #6C63FF; text-transform: uppercase;
+    }
+
+    .content { width: 100%; padding: 0 88px; position: relative; z-index: 1; }
+
+    /* HOOK */
+    .hook { text-align: center; }
+    .hook .main-text {
+      font-size: 84px; font-weight: 900;
+      line-height: 1.28; letter-spacing: -2px; word-break: keep-all;
+    }
+    .hook .sub-text {
+      margin-top: 48px; font-size: 42px; font-weight: 400;
+      color: #ADADCC; line-height: 1.6; word-break: keep-all;
+    }
+    .hook .bar {
+      width: 96px; height: 8px; border-radius: 4px;
+      background: linear-gradient(90deg, #6C63FF, #9B6FFF);
+      margin: 58px auto 0;
+    }
+
+    /* STAT */
+    .stat { text-align: center; }
+    .stat .big {
+      font-size: 174px; font-weight: 900; line-height: 1; letter-spacing: -5px;
+      background: linear-gradient(135deg, #6C63FF 0%, #B06FFF 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .stat .label {
+      margin-top: 38px; font-size: 54px; font-weight: 700;
+      line-height: 1.45; word-break: keep-all;
+    }
+    .stat .sub {
+      margin-top: 22px; font-size: 38px; color: #ADADCC; line-height: 1.5;
+    }
+
+    /* POINTS */
+    .points { display: flex; flex-direction: column; gap: 38px; }
+    .point-item {
+      display: flex; align-items: center; gap: 38px;
+      padding: 44px 48px;
+      background: rgba(108,99,255,0.08);
+      border: 1px solid rgba(108,99,255,0.22);
+      border-left: 8px solid #6C63FF;
+      border-radius: 0 22px 22px 0;
+    }
+    .point-num {
+      font-size: 38px; font-weight: 900; color: #6C63FF; min-width: 60px; text-align: center;
+    }
+    .point-text { font-size: 50px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+
+    /* CTA */
+    .cta { text-align: center; }
+    .cta .url {
+      font-size: 86px; font-weight: 900; letter-spacing: -2px;
+      background: linear-gradient(135deg, #6C63FF 0%, #9B6FFF 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .cta .desc {
+      margin-top: 38px; font-size: 44px; color: #ADADCC;
+      line-height: 1.6; word-break: keep-all;
+    }
+    .cta .btn {
+      display: inline-block; margin-top: 76px; padding: 42px 108px;
+      background: linear-gradient(135deg, #6C63FF, #9B6FFF);
+      border-radius: 80px; font-size: 48px; font-weight: 700;
+      color: white; -webkit-text-fill-color: white;
+    }
+
+    /* PROGRESS */
+    .progress {
+      position: absolute; bottom: 108px; left: 0; right: 0;
+      display: flex; align-items: center; justify-content: center; gap: 16px;
+    }
+    .dot { width: 14px; height: 14px; border-radius: 7px; background: rgba(255,255,255,0.18); }
+    .dot.active { width: 42px; background: #6C63FF; border-radius: 7px; }
+  </style>
+</head>
+<body>
+  <div class="brand">PARSELY × SPECIAI</div>
+  <div class="content" id="content"></div>
+  <div class="progress" id="progress"></div>
+
+  <script>
+    function renderSlide(slide, index, total) {
+      document.getElementById('progress').innerHTML =
+        Array.from({ length: total }, (_, i) =>
+          `<div class="dot${i === index ? ' active' : ''}"></div>`
+        ).join('');
+
+      const esc = s => (s || '').replace(/\n/g, '<br>');
+      let html = '';
+
+      if (slide.type === 'hook') {
+        html = `<div class="hook">
+          <div class="main-text">${esc(slide.text)}</div>
+          ${slide.sub ? `<div class="sub-text">${esc(slide.sub)}</div>` : ''}
+          <div class="bar"></div>
+        </div>`;
+      } else if (slide.type === 'stat') {
+        html = `<div class="stat">
+          <div class="big">${slide.big || ''}</div>
+          <div class="label">${esc(slide.text)}</div>
+          ${slide.sub ? `<div class="sub">${esc(slide.sub)}</div>` : ''}
+        </div>`;
+      } else if (slide.type === 'points') {
+        html = `<div class="points">${
+          (slide.items || []).map((item, i) =>
+            `<div class="point-item">
+              <span class="point-num">0${i + 1}</span>
+              <span class="point-text">${esc(item)}</span>
+            </div>`
+          ).join('')
+        }</div>`;
+      } else if (slide.type === 'cta') {
+        html = `<div class="cta">
+          <div class="url">${slide.text || ''}</div>
+          ${slide.sub ? `<div class="desc">${esc(slide.sub)}</div>` : ''}
+          <div class="btn">지금 시작하기 →</div>
+        </div>`;
+      }
+
+      document.getElementById('content').innerHTML = html;
+    }
+    window.renderSlide = renderSlide;
+  </script>
+</body>
+</html>
