@@ -1,15 +1,15 @@
 import 'dotenv/config';
-import puppeteer from 'puppeteer';
+import puppeteer from 'puppeteer-core';
 import ffmpeg from 'fluent-ffmpeg';
 import ffmpegPath from 'ffmpeg-static';
 import { fileURLToPath } from 'url';
 import path from 'path';
 import fs from 'fs';
 import db from './db.js';
+import { videoPath, removeVideos, OUTPUT_DIR } from './videofile.js';
 
 const __dirname  = path.dirname(fileURLToPath(import.meta.url));
 const TEMPLATE   = path.resolve(__dirname, '..', 'templates', 'slide.html');
-const OUTPUT_DIR = path.resolve(__dirname, '..', 'output');
 const SLIDE_SEC  = 4;
 const FPS        = 30;
 
@@ -28,7 +28,10 @@ export async function renderShort(shortId) {
 
   try {
     const pngPaths  = await renderSlides(slides, slideDir);
-    const outPath   = path.join(OUTPUT_DIR, `short_${shortId}.mp4`);
+    /* 다시 렌더할 때 옛 파일을 먼저 치운다. 제목이 바뀌었으면 이름도 바뀌므로
+       안 지우면 같은 번호의 영상이 두 개 남는다. */
+    removeVideos(shortId);
+    const outPath   = videoPath(short);
     await buildVideo(pngPaths, outPath);
 
     for (const p of pngPaths) fs.unlinkSync(p);
@@ -44,8 +47,12 @@ export async function renderShort(shortId) {
 }
 
 async function renderSlides(slides, slideDir) {
+  // puppeteer 전체 패키지는 설치 때 크로미움을 따로 받는다(용량·네트워크 부담).
+  // 이미 깔린 크롬을 쓰면 그 단계가 없어진다. 경로는 CHROME_PATH 로 덮을 수 있다.
   const browser = await puppeteer.launch({
-    headless: true,
+    executablePath: process.env.CHROME_PATH
+      || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    headless: 'shell',
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
     defaultViewport: { width: 1080, height: 1920, deviceScaleFactor: 1 },
   });

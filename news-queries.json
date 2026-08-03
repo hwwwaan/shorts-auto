@@ -1,0 +1,91 @@
+{
+  "_설명": [
+    "계정별 뉴스 검색어. accounts.json 은 카드뉴스·밈이 같이 쓰는 페르소나 SSOT 라",
+    "쇼츠 전용 검색어는 여기 따로 둔다. 여기만 고치면 수집 범위가 바뀐다.",
+    "★ 2026-08-03 전면 재작성 — accounts.json 의 niche 를 다시 읽고 맞췄다.",
+    "  특히 ggeulk.kr 은 「글쓰기」가 아니라 「AI 스캠·소개팅 사기 판별」이다.",
+    "queries — 구글 뉴스·네이버에 넘길 검색어",
+    "feeds   — 언론사 RSS 직접 지정. ★원문 주소가 그대로 와서 본문을 읽을 수 있다",
+    "exclude — 제목에 이 낱말이 있으면 버린다"
+  ],
+  "_공통제외": [
+    "부고", "인사이동", "포토", "특징주", "코스피", "코스닥", "분양", "청약",
+    "로또", "연예", "아이돌", "드라마", "[알림]", "[부고]", "[인사]", "[게시]",
+    "저작권 고지", "[사고]", "축구", "야구", "골프"
+  ],
+
+  "team.speciai": {
+    "queries": [
+      "근로기준법 개정", "최저임금 결정", "4대보험 요율", "세법 개정안",
+      "종합소득세 신고", "부가가치세 개정", "중소기업 지원 정책", "과태료 부과 기준",
+      "근로계약서 의무", "주휴수당", "퇴직금 정산", "사업자 세무조사",
+      "간이과세 기준", "노란우산공제", "고용보험 지원금", "소상공인 정책자금"
+    ],
+    "feeds": [
+      "https://www.yna.co.kr/rss/economy.xml",
+      "https://www.khan.co.kr/rss/rssdata/economy_news.xml",
+      "https://www.inews24.com/rss/news_economy.xml"
+    ],
+    "exclude": []
+  },
+
+  "speciai.agent": {
+    "queries": [
+      "생성형 AI 업무 활용", "ChatGPT 신기능", "AI 에이전트 도입",
+      "프롬프트 엔지니어링", "AI 저작권 가이드라인", "클로드 업데이트",
+      "AI 문서 요약 도구", "코파일럿 업무", "AI 번역 정확도",
+      "생성형 AI 오류 환각", "업무용 AI 보안"
+    ],
+    "feeds": [
+      "https://rss.etnews.com/Section901.xml",
+      "https://feeds.feedburner.com/zdkorea",
+      "https://www.inews24.com/rss/news_it.xml"
+    ],
+    "exclude": ["주가", "투자", "코인", "상장"]
+  },
+
+  "speciai.studio": {
+    "queries": [
+      "전문직 광고 규제", "의료광고 심의", "변호사 광고 규정",
+      "숏폼 마케팅 트렌드", "병의원 마케팅", "세무사 홍보",
+      "리걸테크 규제", "의료법 위반 광고", "인스타그램 릴스 알고리즘",
+      "유튜브 쇼츠 수익", "전문가 콘텐츠 마케팅"
+    ],
+    "feeds": [
+      "https://www.dailian.co.kr/rss/economy",
+      "https://rss.etnews.com/Section902.xml"
+    ],
+    "exclude": []
+  },
+
+  "ggeulk.kr": {
+    "queries": [
+      "로맨스 스캠", "소개팅앱 사기", "딥페이크 범죄", "AI 합성 사진 사기",
+      "중고거래 사기", "메신저 피싱", "보이스피싱 수법", "온라인 사칭",
+      "투자 리딩방 사기", "몸캠 피싱", "가상자산 사기", "SNS 계정 도용",
+      "AI 음성 사기", "노쇼 사기"
+    ],
+    "feeds": [
+      "https://www.yna.co.kr/rss/society.xml",
+      "https://www.khan.co.kr/rss/rssdata/society_news.xml",
+      "https://www.boannews.com/media/news_rss.xml",
+      "https://www.dailysecu.com/rss/allArticle.xml"
+    ],
+    "exclude": ["살인", "성폭행", "아동학대", "자살"]
+  },
+
+  "team-ai.kr": {
+    "queries": [
+      "기업 AI 도입 사례", "업무 자동화 솔루션", "AI 규제 법안",
+      "사내 AI 교육", "AI 전환 AX", "RAG 사내 문서", "노코드 자동화",
+      "AI 도입 실패 사례", "생산성 도구 도입", "AI 거버넌스 기업",
+      "부서별 AI 활용"
+    ],
+    "feeds": [
+      "https://feeds.feedburner.com/zdkorea",
+      "https://rss.etnews.com/Section901.xml",
+      "https://www.inews24.com/rss/news_it.xml"
+    ],
+    "exclude": ["주가", "투자", "상장", "코인"]
+  }
+}

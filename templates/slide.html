@@ -1,163 +1,152 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8">
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
-  <style>
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-    html { width: 1080px; height: 1920px; }
-    body {
-      width: 1080px; height: 1920px; overflow: hidden;
-      background: linear-gradient(160deg, #09090F 0%, #0C0C1E 55%, #110A2A 100%);
-      font-family: 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-      color: #fff;
-      display: flex; flex-direction: column;
-      align-items: center; justify-content: center;
-      position: relative;
-    }
-    body::before {
-      content: '';
-      position: absolute; top: -250px; right: -250px;
-      width: 700px; height: 700px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(108,99,255,0.18) 0%, transparent 70%);
-      pointer-events: none;
-    }
-    body::after {
-      content: '';
-      position: absolute; bottom: -180px; left: -180px;
-      width: 550px; height: 550px; border-radius: 50%;
-      background: radial-gradient(circle, rgba(108,99,255,0.12) 0%, transparent 70%);
-      pointer-events: none;
-    }
+<meta charset="utf-8">
+<title>shorts-auto slide</title>
+<style>
+  /* 디자인 시스템 규격 적용 (_공용/design/design-system/spec.md)
+     §3-D 쇼츠 · §3-A 다크 톤 · §4 공용 규칙
 
-    .brand {
-      position: absolute; top: 88px; left: 0; right: 0;
-      text-align: center; font-size: 28px; font-weight: 700;
-      letter-spacing: 5px; color: #6C63FF; text-transform: uppercase;
-    }
+     renderSlide(slide, index, total) 계약은 그대로다 —
+     slide.type: hook | stat | points | cta,  필드: text · sub · big · items[]
+     추가로 slide.accent 를 주면 계정 색이 적용된다(없으면 기본값).
 
-    .content { width: 100%; padding: 0 88px; position: relative; z-index: 1; }
+     이전 템플릿과 달라진 점
+       · 배경 그라데이션·원형 글로우 제거 → 순흑 (§4-3)
+       · 라운드 전부 제거 → 각진 모서리 (§4-8)
+       · 자막을 상·하 띠로 분리 (§3-D)
+       · CTA 만 유채색으로 톤을 깬다 (§3-C)
+       · 폰트 Pretendard 우선 (Noto Sans KR 은 미설치라 폴백됐다) */
+  :root{
+    --w:1080px; --h:1920px;
+    --pad:76px;                 /* 가로 7% (§4-2) */
+    --ink:#030301;              /* 실측 배경색 */
+    --paper:#FFFFFF;
+    --accent:#D85A30;           /* accounts.json 의 accent. slide.accent 로 덮인다 */
+    --grad-top:#967BA8;         /* CTA 그라데이션 실측값 (§3-C) */
+    --grad-bot:#7F6291;
+    --safe-bottom:260px;        /* 플랫폼 UI 가림 방지 여백 */
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{width:var(--w);height:var(--h)}
+  body{
+    width:var(--w);height:var(--h);overflow:hidden;background:var(--ink);color:#fff;
+    font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
 
-    /* HOOK */
-    .hook { text-align: center; }
-    .hook .main-text {
-      font-size: 84px; font-weight: 900;
-      line-height: 1.28; letter-spacing: -2px; word-break: keep-all;
-    }
-    .hook .sub-text {
-      margin-top: 48px; font-size: 42px; font-weight: 400;
-      color: #ADADCC; line-height: 1.6; word-break: keep-all;
-    }
-    .hook .bar {
-      width: 96px; height: 8px; border-radius: 4px;
-      background: linear-gradient(90deg, #6C63FF, #9B6FFF);
-      margin: 58px auto 0;
-    }
+  /* 워드마크 — 다크 화면에서는 상단 중앙 흰색 (§3-C) */
+  .brand{position:absolute;top:64px;left:0;right:0;text-align:center;
+         font-size:40px;font-weight:600;letter-spacing:-0.02em;color:#fff}
 
-    /* STAT */
-    .stat { text-align: center; }
-    .stat .big {
-      font-size: 174px; font-weight: 900; line-height: 1; letter-spacing: -5px;
-      background: linear-gradient(135deg, #6C63FF 0%, #B06FFF 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
-    .stat .label {
-      margin-top: 38px; font-size: 54px; font-weight: 700;
-      line-height: 1.45; word-break: keep-all;
-    }
-    .stat .sub {
-      margin-top: 22px; font-size: 38px; color: #ADADCC; line-height: 1.5;
-    }
+  .content{position:absolute;left:0;right:0;top:0;bottom:0;
+           display:flex;align-items:center;padding:0 var(--pad) var(--safe-bottom)}
 
-    /* POINTS */
-    .points { display: flex; flex-direction: column; gap: 38px; }
-    .point-item {
-      display: flex; align-items: center; gap: 38px;
-      padding: 44px 48px;
-      background: rgba(108,99,255,0.08);
-      border: 1px solid rgba(108,99,255,0.22);
-      border-left: 8px solid #6C63FF;
-      border-radius: 0 22px 22px 0;
-    }
-    .point-num {
-      font-size: 38px; font-weight: 900; color: #6C63FF; min-width: 60px; text-align: center;
-    }
-    .point-text { font-size: 50px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+  /* ── hook — 순흑 + 흰 볼드. 조회수 상위 구조(§3-D 280K) ── */
+  .hook .main{font-size:84px;font-weight:800;line-height:1.34;letter-spacing:-0.04em;
+              word-break:keep-all}
+  .hook .sub{margin-top:34px;font-size:40px;font-weight:450;line-height:1.6;
+             color:rgba(255,255,255,.72);word-break:keep-all}
+  .hook .bar{margin-top:44px;width:120px;height:8px;background:var(--accent)}
 
-    /* CTA */
-    .cta { text-align: center; }
-    .cta .url {
-      font-size: 86px; font-weight: 900; letter-spacing: -2px;
-      background: linear-gradient(135deg, #6C63FF 0%, #9B6FFF 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-    }
-    .cta .desc {
-      margin-top: 38px; font-size: 44px; color: #ADADCC;
-      line-height: 1.6; word-break: keep-all;
-    }
-    .cta .btn {
-      display: inline-block; margin-top: 76px; padding: 42px 108px;
-      background: linear-gradient(135deg, #6C63FF, #9B6FFF);
-      border-radius: 80px; font-size: 48px; font-weight: 700;
-      color: white; -webkit-text-fill-color: white;
-    }
+  /* ── stat — 큰 수치 하나. 검증된 값만 쓴다(가드레일) ── */
+  .stat .big{font-size:210px;font-weight:800;line-height:.98;letter-spacing:-0.05em;
+             color:var(--accent)}
+  .stat .label{margin-top:30px;font-size:64px;font-weight:800;line-height:1.32;
+               letter-spacing:-0.04em;word-break:keep-all}
+  .stat .sub{margin-top:26px;font-size:38px;font-weight:450;line-height:1.6;
+             color:rgba(255,255,255,.7);word-break:keep-all}
 
-    /* PROGRESS */
-    .progress {
-      position: absolute; bottom: 108px; left: 0; right: 0;
-      display: flex; align-items: center; justify-content: center; gap: 16px;
-    }
-    .dot { width: 14px; height: 14px; border-radius: 7px; background: rgba(255,255,255,0.18); }
-    .dot.active { width: 42px; background: #6C63FF; border-radius: 7px; }
-  </style>
+  /* ── points — 각진 번호 박스. 라운드 금지 ── */
+  .points{display:flex;flex-direction:column;gap:44px;width:100%}
+  .item{display:grid;grid-template-columns:96px 1fr;gap:28px;align-items:start}
+  .num{background:var(--accent);color:#fff;font-size:40px;font-weight:800;
+       text-align:center;padding:12px 0}
+  .ptxt{font-size:54px;font-weight:700;line-height:1.36;letter-spacing:-0.035em;
+        word-break:keep-all}
+
+  /* ── cta — 여기서만 톤을 깬다 (§3-C) ── */
+  body.cta{background:linear-gradient(180deg,var(--grad-top) 0%,var(--grad-bot) 100%)}
+  body.cta .brand{color:rgba(255,255,255,.62);text-align:left;left:var(--pad);right:auto}
+  .cta-box .lead{font-size:60px;font-weight:700;line-height:1.4;letter-spacing:-0.035em;
+                 word-break:keep-all}
+  .cta-box .url{margin-top:40px;font-size:56px;font-weight:800;letter-spacing:-0.02em}
+  .cta-box .desc{margin-top:26px;font-size:38px;font-weight:450;line-height:1.6;
+                 color:rgba(255,255,255,.8);word-break:keep-all}
+
+  /* 진행 표시 — 각진 막대 */
+  .progress{position:absolute;left:0;right:0;bottom:120px;
+            display:flex;align-items:center;justify-content:center;gap:12px}
+  .dot{width:14px;height:6px;background:rgba(255,255,255,.22)}
+  .dot.active{width:46px;background:#fff}
+</style>
 </head>
 <body>
-  <div class="brand">PARSELY × SPECIAI</div>
+  <div class="brand" id="brand">speciai</div>
   <div class="content" id="content"></div>
   <div class="progress" id="progress"></div>
 
-  <script>
-    function renderSlide(slide, index, total) {
-      document.getElementById('progress').innerHTML =
-        Array.from({ length: total }, (_, i) =>
-          `<div class="dot${i === index ? ' active' : ''}"></div>`
-        ).join('');
+<script>
+  function renderSlide(slide, index, total) {
+    slide = slide || {};
 
-      const esc = s => (s || '').replace(/\n/g, '<br>');
-      let html = '';
+    // 계정 색을 슬라이드 데이터로 넘길 수 있다. 없으면 기본값을 쓴다.
+    if (slide.accent) document.documentElement.style.setProperty('--accent', slide.accent);
+    if (slide.brand)  document.getElementById('brand').textContent = slide.brand;
 
-      if (slide.type === 'hook') {
-        html = `<div class="hook">
-          <div class="main-text">${esc(slide.text)}</div>
-          ${slide.sub ? `<div class="sub-text">${esc(slide.sub)}</div>` : ''}
-          <div class="bar"></div>
-        </div>`;
-      } else if (slide.type === 'stat') {
-        html = `<div class="stat">
-          <div class="big">${slide.big || ''}</div>
-          <div class="label">${esc(slide.text)}</div>
-          ${slide.sub ? `<div class="sub">${esc(slide.sub)}</div>` : ''}
-        </div>`;
-      } else if (slide.type === 'points') {
-        html = `<div class="points">${
-          (slide.items || []).map((item, i) =>
-            `<div class="point-item">
-              <span class="point-num">0${i + 1}</span>
-              <span class="point-text">${esc(item)}</span>
-            </div>`
-          ).join('')
-        }</div>`;
-      } else if (slide.type === 'cta') {
-        html = `<div class="cta">
-          <div class="url">${slide.text || ''}</div>
-          ${slide.sub ? `<div class="desc">${esc(slide.sub)}</div>` : ''}
-          <div class="btn">지금 시작하기 →</div>
-        </div>`;
-      }
+    // CTA 만 배경 톤이 다르다
+    document.body.classList.toggle('cta', slide.type === 'cta');
 
-      document.getElementById('content').innerHTML = html;
+    document.getElementById('progress').innerHTML =
+      Array.from({ length: total }, (_, i) => `<div class="dot${i === index ? ' active' : ''}"></div>`).join('');
+
+    const esc = s => String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/\n/g, '<br>');
+
+    let html = '';
+    if (slide.type === 'hook') {
+      html = `<div class="hook">
+        <div class="main">${esc(slide.text)}</div>
+        ${slide.sub ? `<div class="sub">${esc(slide.sub)}</div>` : ''}
+        <div class="bar"></div>
+      </div>`;
+    } else if (slide.type === 'stat') {
+      html = `<div class="stat">
+        <div class="big">${esc(slide.big)}</div>
+        <div class="label">${esc(slide.text)}</div>
+        ${slide.sub ? `<div class="sub">${esc(slide.sub)}</div>` : ''}
+      </div>`;
+    } else if (slide.type === 'points') {
+      html = `<div class="points">${
+        (slide.items || []).map((item, i) =>
+          `<div class="item"><span class="num">${String(i + 1).padStart(2, '0')}</span>` +
+          `<span class="ptxt">${esc(item)}</span></div>`
+        ).join('')
+      }</div>`;
+    } else if (slide.type === 'cta') {
+      html = `<div class="cta-box">
+        ${slide.lead ? `<div class="lead">${esc(slide.lead)}</div>` : ''}
+        <div class="url">${esc(slide.text)}</div>
+        ${slide.sub ? `<div class="desc">${esc(slide.sub)}</div>` : ''}
+      </div>`;
     }
-    window.renderSlide = renderSlide;
-  </script>
+    document.getElementById('content').innerHTML = html;
+  }
+  window.renderSlide = renderSlide;
+
+  // 브라우저로 직접 열어 확인할 때만 동작한다. 렌더러는 renderSlide 를 직접 부른다.
+  if (location.search.includes('demo')) {
+    const n = Number(new URLSearchParams(location.search).get('demo') || 0);
+    const DEMO = [
+      { type:'hook', text:'근로계약서,\n언제까지 써야 하는지\n아세요?', sub:'채용한 날 바로가 원칙입니다' },
+      { type:'stat', big:'3일', text:'4대보험 취득 신고 기한', sub:'사유가 생긴 날부터 셉니다' },
+      { type:'points', items:['채용한 날 서면으로 작성','근로자에게 한 부 교부','바뀌면 다시 작성'] },
+      { type:'cta', lead:'이번 달 챙길 규제\n한 장으로 받아보기', text:'speciai.team',
+        sub:'일반적인 정보입니다. 구체적인 사안은 전문가와 상담하세요.' },
+    ];
+    renderSlide(DEMO[n] || DEMO[0], n, DEMO.length);
+  }
+</script>
 </body>
 </html>

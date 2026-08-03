@@ -5,3 +5,9 @@ google-token.json
 *.db
 *.db-shm
 *.db-wal
+
+# 맥 파인더가 폴더마다 만든다 — 커밋에 섞이면 매번 충돌한다
+.DS_Store
+
+# 백업 파일 — 커밋 대상 아님
+*.bak-*
