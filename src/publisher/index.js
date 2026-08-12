@@ -8,9 +8,13 @@ import { findVideo } from '../videofile.js';
 
 const __dirname  = path.dirname(fileURLToPath(import.meta.url));
 
-function getSetting(key) {
-  return db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value || '';
+function getSetting(key, fallback = '') {
+  return db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value ?? fallback;
 }
+
+/* 법·세무를 다루는 계정은 캡션에도 전제를 단다.
+   영상 안(cta 슬라이드)에만 넣으면 캡션만 읽고 지나가는 사람에겐 안 보인다. */
+const DISCLAIMER = '일반적인 정보입니다. 구체적인 사안은 전문가와 상담하세요.';
 
 export async function publishShort(shortId) {
   const short = db.prepare('SELECT * FROM shorts WHERE id=?').get(shortId);
@@ -23,8 +27,21 @@ export async function publishShort(shortId) {
   if (!videoPath) throw new Error(`#${shortId} 의 영상 파일을 output/ 에서 찾지 못했습니다`);
   const slides    = JSON.parse(short.script);
   const ctaSlide  = slides.find(s => s.type === 'cta');
-  const hashtags  = '#speciai #parsely #법률AI #리걸테크 #LegalTech #Shorts';
-  const caption   = `${short.title}\n\n${ctaSlide?.text || ''}\n\n${hashtags}`;
+
+  /* 해시태그를 하드코딩하지 않는다. 예전엔 #parsely·#법률AI 가 박혀 있어서
+     어떤 계정으로 나가든 같은 태그가 붙었다. 계정 워드마크에서 만든다. */
+  const brand    = slides[0]?.brand || 'speciai';
+  const hashtags = [`#${brand}`, '#Shorts'].join(' ');
+
+  const caption = [
+    short.title,
+    '',
+    ctaSlide?.text || '',
+    '',
+    DISCLAIMER,
+    '',
+    hashtags,
+  ].join('\n');
 
   db.prepare("UPDATE shorts SET status='publishing' WHERE id=?").run(shortId);
 
@@ -32,7 +49,14 @@ export async function publishShort(shortId) {
 
   if (getSetting('publish_youtube') === 'true') {
     try {
-      youtubeId = await uploadToYouTube({ videoPath, title: short.title, description: caption });
+      youtubeId = await uploadToYouTube({
+        videoPath,
+        title: short.title,
+        description: caption,
+        tags: [brand],
+        privacy: getSetting('youtube_privacy', 'private'),
+        categoryId: getSetting('youtube_category', '27'),
+      });
     } catch (err) {
       console.error('[Publisher] YouTube failed:', err.message);
     }
@@ -44,6 +68,13 @@ export async function publishShort(shortId) {
     } catch (err) {
       console.error('[Publisher] Instagram failed:', err.message);
     }
+  }
+
+  // 둘 다 실패했으면 published 로 넘기지 않는다. 안 그러면 안 올라간 게 올라간 걸로 남는다.
+  if (!youtubeId && !instagramId) {
+    db.prepare("UPDATE shorts SET status='failed', error=? WHERE id=?")
+      .run('발행 대상이 없거나 모두 실패했습니다', shortId);
+    throw new Error(`#${shortId} 발행 실패 — 업로드된 곳이 없습니다`);
   }
 
   db.prepare(`

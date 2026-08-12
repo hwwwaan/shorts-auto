@@ -6,6 +6,7 @@
   "scripts": {
     "generate": "node src/generator.js",
     "render": "node src/renderer.js",
+    "board": "node src/board.mjs",
     "pub": "node src/publisher/index.js",
     "auth:youtube": "node src/auth-youtube.js",
     "ui": "node --env-file=.env src/server.js",

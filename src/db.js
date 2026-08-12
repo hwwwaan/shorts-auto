@@ -7,6 +7,11 @@ const db = new Database(path.join(__dirname, '..', 'shorts.db'));
 
 db.pragma('journal_mode = WAL');
 
+/* 'rejected' 는 2026-08-12 에 넣었다. 승인 보드에서 거절을 누르면
+   제약 위반으로 실패했다. 아래 마이그레이션이 옛 DB 를 따라오게 한다. */
+const STATUS_CHECK =
+  "CHECK(status IN ('pending','approved','rejected','rendering','rendered','publishing','published','failed'))";
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS shorts (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -15,11 +20,12 @@ db.exec(`
     cta_type       TEXT NOT NULL,
     script         TEXT NOT NULL,
     status         TEXT NOT NULL DEFAULT 'pending'
-                   CHECK(status IN ('pending','approved','rendering','rendered','publishing','published','failed')),
+                   ${STATUS_CHECK},
     youtube_id     TEXT,
     instagram_id   TEXT,
     scheduled_date TEXT,
     error          TEXT,
+    dup_warn       TEXT,
     created_at     TEXT DEFAULT (datetime('now')),
     published_at   TEXT
   );
@@ -86,12 +92,81 @@ db.exec(`
   );
 `);
 
+/* 마이그레이션 (2026-08-12) — 옛 DB 의 CHECK 제약에는 'rejected' 가 없다.
+   SQLite 는 CHECK 를 ALTER 로 못 바꾸므로 테이블을 새로 만들어 옮긴다.
+
+   ★ 재작성 동안 외래키를 꺼야 한다. news.used_by 가 shorts(id) 를 참조하는데
+     better-sqlite3 는 foreign_keys 를 기본으로 켜므로, 켠 채로 DROP TABLE 하면
+     "FOREIGN KEY constraint failed" 로 막힌다.
+     끄는 것은 트랜잭션 밖에서만 먹으므로 BEGIN 앞에 둔다.
+     이름을 shorts 로 되돌리므로 news 의 참조는 그대로 이어진다. */
+const existing = db.prepare(
+  "SELECT sql FROM sqlite_master WHERE type='table' AND name='shorts'"
+).get()?.sql || '';
+
+if (!existing.includes("'rejected'")) {
+  console.log('[DB] status 제약에 rejected 추가 — 테이블을 재작성합니다');
+  db.pragma('foreign_keys = OFF');
+  db.exec('BEGIN');
+  try {
+    db.exec(`
+      CREATE TABLE shorts_new (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        title          TEXT NOT NULL,
+        topic          TEXT NOT NULL,
+        cta_type       TEXT NOT NULL,
+        script         TEXT NOT NULL,
+        status         TEXT NOT NULL DEFAULT 'pending' ${STATUS_CHECK},
+        youtube_id     TEXT,
+        instagram_id   TEXT,
+        scheduled_date TEXT,
+        error          TEXT,
+        dup_warn       TEXT,
+        created_at     TEXT DEFAULT (datetime('now')),
+        published_at   TEXT
+      );
+      INSERT INTO shorts_new
+        (id,title,topic,cta_type,script,status,youtube_id,instagram_id,
+         scheduled_date,error,created_at,published_at)
+        SELECT id,title,topic,cta_type,script,status,youtube_id,instagram_id,
+               scheduled_date,error,created_at,published_at FROM shorts;
+      DROP TABLE shorts;
+      ALTER TABLE shorts_new RENAME TO shorts;
+    `);
+    db.exec('COMMIT');
+    // 참조가 깨지지 않았는지 확인하고 넘어간다. 여기서 걸리면 손으로 봐야 한다.
+    const broken = db.pragma('foreign_key_check');
+    if (broken.length) {
+      throw new Error(`재작성 뒤 끊긴 참조 ${broken.length}건 — ${JSON.stringify(broken.slice(0, 3))}`);
+    }
+    console.log('[DB] 재작성 완료');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* 이미 커밋됐으면 롤백할 게 없다 */ }
+    throw new Error(`shorts 테이블 마이그레이션 실패: ${e.message}`);
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+}
+
+/* 중복 경고 칸. error 를 같이 쓰면 발행 실패 메시지가 덮어써서 사라진다.
+   ALTER ADD COLUMN 은 SQLite 가 지원하므로 테이블 재작성이 필요 없다. */
+const cols = db.prepare('PRAGMA table_info(shorts)').all().map(c => c.name);
+if (!cols.includes('dup_warn')) {
+  db.exec('ALTER TABLE shorts ADD COLUMN dup_warn TEXT');
+  console.log('[DB] dup_warn 칸 추가');
+}
+
+/* 기본값. INSERT OR IGNORE 라 이미 값이 있는 DB 는 그대로 둔다.
+   publish_* 를 false 로 둔 이유: 토큰만 채우면 자동 발행이 켜지는 상태로 시작하면 안 된다.
+   youtube_privacy 도 private 이 기본이다. 공개는 사람이 보고 직접 돌린다. */
 const seed = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
 [
   ['publish_time',      '12:00'],
   ['auto_approve',      'false'],
-  ['publish_youtube',   'true'],
-  ['publish_instagram', 'true'],
+  ['publish_youtube',   'false'],
+  ['publish_instagram', 'false'],
+  ['youtube_privacy',   'private'],
+  ['youtube_category',  '27'],
   ['use_news',          'true'],   // 스케줄러가 뉴스를 소재로 쓸지
 ].forEach(([k, v]) => seed.run(k, v));
 

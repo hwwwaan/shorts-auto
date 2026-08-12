@@ -11,3 +11,7 @@ google-token.json
 
 # 백업 파일 — 커밋 대상 아님
 *.bak-*
+
+# 크론 로그 — 저장소에 올리지 않는다
+news-cron.log
+*-cron.log

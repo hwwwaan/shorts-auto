@@ -16,14 +16,19 @@
  * 공개:
  *   ensureProvider()                                선택된 프로바이더가 실제 쓸 수 있는지 점검(없으면 throw)
  *   generateText(prompt, opts) -> Promise<string>   프롬프트 → 모델 응답 텍스트(코드펜스 제거)
- *     opts: { model, maxTokens, system, image, cwd, timeout }
+ *     opts: { model, maxTokens, system, image, cwd, timeout, usageTool, usageNote }
  *   PROVIDER                                        현재 설정값
  *
  * 구독제(cli)는 짧은 시간에 몰아 부르면 rate limit 에 걸려 CLI 가 조용히 멈춘다.
  * → 호출 간 최소 간격(pacing) + 타임아웃 시 지수 백오프 재시도로 흡수한다.
+ *
+ * 토큰 사용량은 _공용/content-pipeline/usage.mjs 원장에 남긴다.
+ * 원장이 없거나 기록에 실패해도 생성은 그대로 진행된다 — 부가 기능이 본 작업을 막으면 안 된다.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const PROVIDER = (process.env.LLM_PROVIDER || process.env.CARDNEWS_PROVIDER || 'auto').toLowerCase();
 
@@ -36,6 +41,24 @@ let _apiDisabled = false;   // auto 모드에서 API 가 치명오류로 죽으�
 let _lastCliEndedAt = 0;    // pacing 기준 시각
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+/* ── 사용량 원장 ──────────────────────────────────────────────
+   _공용 아래에 있어서 없을 수도 있다. 한 번만 시도하고, 없으면 조용히 끈다. */
+const USAGE_MJS = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../../_공용/content-pipeline/usage.mjs'
+);
+let _usage;                 // undefined = 아직 안 봄, null = 없음
+async function usage() {
+  if (_usage !== undefined) return _usage;
+  try { _usage = await import(`file://${USAGE_MJS}`); }
+  catch { _usage = null; }
+  return _usage;
+}
+async function logUsage(fn, ...args) {
+  const u = await usage();
+  if (u) try { u[fn](...args); } catch { /* 원장 실패는 무시 */ }
+}
 
 // 응답이 ```...``` 코드블록으로 감싸여 오면 벗긴다(HTML/JSON 그대로 쓰려고).
 function stripFences(s) {
@@ -115,7 +138,13 @@ async function viaCli(prompt, opts) {
   for (let i = 0; i < CLI_BACKOFFS.length; i++) {
     if (CLI_BACKOFFS[i] > 0) await sleep(CLI_BACKOFFS[i]);
     try {
-      return cliOnce(prompt, opts);
+      const out = cliOnce(prompt, opts);
+      /* 구독제는 토큰 수를 돌려주지 않는다. 호출 횟수만 남긴다 —
+         구독제는 어차피 정액이라 금액이 아니라 빈도가 관심사다. */
+      await logUsage('record', {
+        tool: opts.usageTool, provider: 'cli', model: cliModelAlias(opts.model), note: opts.usageNote,
+      });
+      return out;
     } catch (e) {
       lastErr = e;
       if (isFatalError(e)) throw e;          // 한도/인증 → 재시도 무의미, 즉시 상위로
@@ -139,7 +168,7 @@ async function getApiClient() {
   return _anthropic;
 }
 
-async function viaApi(prompt, { image, system, model, maxTokens }) {
+async function viaApi(prompt, { image, system, model, maxTokens, usageTool, usageNote }) {
   const client = await getApiClient();
   const content = image
     ? [
@@ -150,6 +179,7 @@ async function viaApi(prompt, { image, system, model, maxTokens }) {
   const req = { model: apiModelId(model), max_tokens: maxTokens || 2000, messages: [{ role: 'user', content }] };
   if (system) req.system = system;
   const msg = await client.messages.create(req);
+  await logUsage('recordAnthropic', msg, { tool: usageTool, note: usageNote });
   const out = stripFences(msg.content?.[0]?.text || '');
   if (!out) throw new Error('API 응답이 비어 있음');
   return out;
@@ -175,7 +205,7 @@ function openAiModelId(model) {
   return model;
 }
 
-async function viaOpenAi(prompt, { image, system, model, maxTokens }) {
+async function viaOpenAi(prompt, { image, system, model, maxTokens, usageTool, usageNote }) {
   const client = await getOpenAiClient();
   const content = image
     ? [
@@ -192,6 +222,7 @@ async function viaOpenAi(prompt, { image, system, model, maxTokens }) {
     messages,
     max_completion_tokens: maxTokens || 2000,
   });
+  await logUsage('recordOpenAi', res, { tool: usageTool, note: usageNote });
   const out = stripFences(res.choices?.[0]?.message?.content || '');
   if (!out) throw new Error('OpenAI 응답이 비어 있음');
   return out;
@@ -236,34 +267,40 @@ export function ensureProvider() {
  * @param {string} [opts.image]      비전 입력 이미지 절대경로
  * @param {string} [opts.cwd]        작업 디렉터리(cli)
  * @param {number} [opts.timeout]    cli 타임아웃 ms
+ * @param {string} [opts.usageTool]  사용량 원장에 남길 기능 이름 (shorts / blog …)
+ * @param {string} [opts.usageNote]  원장 메모 (계정 키, 키워드 등)
  */
-export async function generateText(prompt, { model = 'sonnet', maxTokens = 2000, system, image, cwd, timeout = CLI_TIMEOUT } = {}) {
+export async function generateText(prompt, {
+  model = 'sonnet', maxTokens = 2000, system, image, cwd, timeout = CLI_TIMEOUT,
+  usageTool = 'unknown', usageNote = '',
+} = {}) {
   const p = pickProvider();
+  const common = { image, system, model, maxTokens, usageTool, usageNote };
   if (p === 'openai') {
     try {
-      return await viaOpenAi(prompt, { image, system, model, maxTokens });
+      return await viaOpenAi(prompt, common);
     } catch (e) {
       // auto 모드에서 OpenAI 가 한도/인증으로 죽으면 구독으로 넘긴다.
       if (PROVIDER === 'auto' && isFatalError(e)) {
         _apiDisabled = true;
         console.log(`     ↪︎ OpenAI 사용 불가(${String(e.message).slice(0, 60)}) — 구독제(cli)로 폴백`);
-        return viaCli(prompt, { image, system, model, cwd, timeout });
+        return viaCli(prompt, { ...common, cwd, timeout });
       }
       throw e;
     }
   }
   if (p === 'api') {
     try {
-      return await viaApi(prompt, { image, system, model, maxTokens });
+      return await viaApi(prompt, common);
     } catch (e) {
       // auto 모드: API 가 한도/인증으로 죽으면 구독으로 폴백하고, 이후 호출도 cli 고정.
       if (PROVIDER === 'auto' && isFatalError(e)) {
         _apiDisabled = true;
         console.log(`     ↪︎ API 사용 불가(${String(e.message).slice(0, 60)}) — 구독제(cli)로 폴백`);
-        return viaCli(prompt, { image, system, model, cwd, timeout });
+        return viaCli(prompt, { ...common, cwd, timeout });
       }
       throw e;
     }
   }
-  return viaCli(prompt, { image, system, model, cwd, timeout });
+  return viaCli(prompt, { ...common, cwd, timeout });
 }
