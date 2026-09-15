@@ -15,3 +15,6 @@ google-token.json
 # 크론 로그 — 저장소에 올리지 않는다
 news-cron.log
 *-cron.log
+
+# 패치 전 백업 전부
+*.bak*

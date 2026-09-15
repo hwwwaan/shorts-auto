@@ -36,6 +36,8 @@ export const PROVIDER = (process.env.LLM_PROVIDER || process.env.CARDNEWS_PROVID
 const MIN_GAP_MS  = Number(process.env.LLM_MIN_GAP_MS  || 4000);   // CLI 호출 사이 최소 간격
 const CLI_TIMEOUT = Number(process.env.LLM_CLI_TIMEOUT || 120000);
 const CLI_BACKOFFS = [0, 20000, 45000];  // 타임아웃/일시오류 시 시도 사이 대기(=최대 3회 시도)
+// OpenAI 는 가끔 빈 content 를 준다. CLI 만큼 오래 기다릴 필요는 없다(=최대 3회 시도).
+const OPENAI_BACKOFFS = [0, 2000, 6000];
 
 let _apiDisabled = false;   // auto 모드에서 API 가 치명오류로 죽으면 이 프로세스 동안 cli 로 고정
 let _lastCliEndedAt = 0;    // pacing 기준 시각
@@ -217,15 +219,33 @@ async function viaOpenAi(prompt, { image, system, model, maxTokens, usageTool, u
   if (system) messages.push({ role: 'system', content: system });
   messages.push({ role: 'user', content });
 
-  const res = await client.chat.completions.create({
-    model: openAiModelId(model),
-    messages,
-    max_completion_tokens: maxTokens || 2000,
-  });
-  await logUsage('recordOpenAi', res, { tool: usageTool, note: usageNote });
-  const out = stripFences(res.choices?.[0]?.message?.content || '');
-  if (!out) throw new Error('OpenAI 응답이 비어 있음');
-  return out;
+  /* **빈 응답에 재시도한다.** 2026-09-15에 쇼츠 생성이 첫 시도에서
+     「OpenAI 응답이 비어 있음」 으로 죽었는데, 같은 조건으로 다시 부르니 정상이었다.
+     가끔 빈 content 가 오는 것이고, 크론 자리라 그 한 번에 그날 몫이 날아간다.
+     내용이 틀려서 나는 오류(400·401·404)는 재시도하지 않는다 — 그건 고쳐야 할 문제다. */
+  let last;
+  for (let i = 0; i < OPENAI_BACKOFFS.length; i++) {
+    if (OPENAI_BACKOFFS[i]) await sleep(OPENAI_BACKOFFS[i]);
+    try {
+      const res = await client.chat.completions.create({
+        model: openAiModelId(model),
+        messages,
+        max_completion_tokens: maxTokens || 2000,
+      });
+      await logUsage('recordOpenAi', res, { tool: usageTool, note: usageNote });
+      const out = stripFences(res.choices?.[0]?.message?.content || '');
+      if (out) return out;
+      last = new Error('OpenAI 응답이 비어 있음');
+      console.warn('[LLM] 빈 응답 — 다시 시도합니다 (' + (i + 1) + '/' + OPENAI_BACKOFFS.length + ')');
+    } catch (e) {
+      const code = e?.status ?? e?.response?.status;
+      const 다시 = code === undefined || code === 429 || code >= 500;
+      if (!다시) throw e;
+      last = e;
+      console.warn('[LLM] 일시 오류(' + (code ?? e.message) + ') — 다시 시도합니다 (' + (i + 1) + '/' + OPENAI_BACKOFFS.length + ')');
+    }
+  }
+  throw last || new Error('OpenAI 호출 실패');
 }
 
 // ── 공개 API ──────────────────────────────────────────────────
