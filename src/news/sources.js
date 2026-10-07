@@ -5,11 +5,28 @@ import { parseFeed } from './parse.js';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36';
 
+/* 망이 잠깐 끊기면(크론이 슬립에서 막 깬 직후 등) 'fetch failed' 가 줄줄이 난다.
+   10/7 에는 뒤쪽 두 계정이 통째로 비었다(직전 6,514건 → 643건). 망 오류만 두 번 더 기다렸다 받는다.
+   HTTP 오류(4xx/5xx)는 기다려도 안 풀리니 바로 넘긴다. */
+const NET_BACKOFFS = [0, 10000, 30000];
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+export const isNetError = (e) => !/^HTTP \d/.test(String(e?.message || '')) &&
+  (e?.name === 'TimeoutError' || e?.name === 'AbortError' || /fetch failed|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|socket/i.test(String(e?.message || '') + String(e?.cause?.code || '')));
+
 async function getText(url, headers = {}) {
-  const ctl = AbortSignal.timeout(20000);
-  const r = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: ctl });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.text();
+  let last;
+  for (const wait of NET_BACKOFFS) {
+    if (wait) await sleep(wait);
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.text();
+    } catch (e) {
+      last = e;
+      if (!isNetError(e)) throw e;
+    }
+  }
+  throw last;
 }
 
 /** ① 구글 뉴스 RSS — 키 불필요. 검색어를 그대로 받는다. */

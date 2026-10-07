@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import db from '../db.js';
 import { newsHash } from './parse.js';
-import { googleNews, directFeed, naverNews } from './sources.js';
+import { googleNews, directFeed, naverNews, isNetError } from './sources.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONF = path.join(ROOT, 'news-queries.json');
@@ -58,7 +58,11 @@ export async function fetchNews({ account, verbose = true } = {}) {
   `);
 
   let added = 0, seen = 0, skipped = 0, offtopic = 0;
+  // 재시도까지 다 쓴 망 오류가 연달아 나면 망이 내려간 것이다. 남은 수백 건을 40초씩 두드리지 않고 접는다.
+  let netFails = 0;
+  const NET_GIVEUP = 6;
   for (const [acct, c] of Object.entries(targets)) {
+    if (netFails >= NET_GIVEUP) break;
     if (!c) { console.error(`[News] 모르는 계정: ${acct}`); continue; }
     const jobs = [
       ...c.queries.flatMap(q => [
@@ -70,8 +74,12 @@ export async function fetchNews({ account, verbose = true } = {}) {
     const keys = keywordsOf(c.queries);
     for (const j of jobs) {
       let items = [];
-      try { items = await j.run(); }
-      catch (e) { if (verbose) console.error(`  ⚠️ ${acct} "${j.q}" — ${e.message}`); continue; }
+      try { items = await j.run(); netFails = 0; }
+      catch (e) {
+        if (verbose) console.error(`  ⚠️ ${acct} "${j.q}" — ${e.message}`);
+        if (isNetError(e) && ++netFails >= NET_GIVEUP) { console.error(`[News] 망 오류 ${NET_GIVEUP}번 연속 — 이번 수집은 여기서 접는다`); break; }
+        continue;
+      }
       const isFeed = c.feeds.includes(j.q);
       for (const it of items) {
         seen++;
